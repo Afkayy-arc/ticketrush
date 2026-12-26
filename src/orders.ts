@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { orderShards, shardFor, tx } from './db.ts';
 import { PAY } from './queue.ts';
 
@@ -27,7 +26,7 @@ export async function placeOrder(eventId: string, userId: string, quantity: numb
         `INSERT INTO orders (id, event_id, user_id, quantity, amount_cents, idempotency_key)
          SELECT $1, event_id, $3, $4::int, price_cents * $4::int, $5 FROM inventory WHERE event_id = $2
          ON CONFLICT (user_id, event_id, idempotency_key) DO NOTHING RETURNING ${COLS}`,
-        [randomUUID(), eventId, userId, quantity, key]);
+        [crypto.randomUUID(), eventId, userId, quantity, key]);
       const order = created.rows[0];
       if (!order) {
         const prior = (await c.query<Order>(

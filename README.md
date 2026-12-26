@@ -2,9 +2,21 @@
 
 A flash-sale ticket store that stays correct under load. It never sells a seat twice, never charges twice, and keeps taking orders while the payment provider is down. The whole system runs on one machine with Docker Compose.
 
+**[Try it in your browser](https://abdullahbuilds.vercel.app/ticketrush)**: buy a ticket, send 1,000 buyers, then switch off a server or the payment provider.
+
+![The demo during a rush](docs/demo.png)
+
 **Measured on a laptop:** 1,052,028 requests in about 64 seconds (16,500/s average), 0 failed, and all 40,000 seats sold exactly once.
 
 ![Grafana during the million-request run](docs/dashboard.png)
+
+## The browser demo
+
+`web/` runs two copies of Postgres in the browser ([PGlite](https://pglite.dev)) with this repo's own `src/orders.ts`, `src/resilience.ts`, `src/shard.ts` and `db/orders.sql`. The servers, queue and payment provider are simulated around them. Each visitor gets a private copy, so it shows the logic, not the throughput. The numbers below come from the full stack.
+
+```sh
+cd web && npm ci && npm run dev
+```
 
 ## Architecture
 

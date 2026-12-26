@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TicketRush: buy a ticket, then break the system</title>
+  <meta name="description" content="A flash-sale ticket store you can test in your browser. Send 1,000 buyers, switch off servers and payments, and check that no seat is sold twice.">
+  <meta name="theme-color" content="#23308f">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path fill='%2323308f' d='M2 8h28v5a3 3 0 0 0 0 6v5H2v-5a3 3 0 0 0 0-6z'/></svg>">
+</head>
+<body data-show="0">
+  <header class="top">
+    <strong>TicketRush</strong>
+    <nav id="shows" aria-label="Shows"></nav>
+    <a href="https://github.com/Afkayy-arc/ticketrush">Source code</a>
+  </header>
+
+  <main>
+    <section class="house">
+      <div class="bill">
+        <h1 id="name"></h1>
+        <p class="where"><span id="place"></span><br><span id="when"></span></p>
+        <form id="buy" class="stub">
+          <div class="qty">
+            <span id="qtyLabel">Seats</span>
+            <div role="group" aria-labelledby="qtyLabel">
+              <button type="button" id="less" aria-label="One seat fewer">−</button>
+              <output id="qty">2</output>
+              <button type="button" id="more" aria-label="One seat more">+</button>
+            </div>
+            <span id="price"></span>
+          </div>
+          <button type="submit" class="go" disabled>Opening the box office…</button>
+          <button type="button" id="twice" class="quiet" disabled>Buy, but double-click by accident</button>
+        </form>
+        <p id="said" class="said" role="status"></p>
+        <ul id="mine" class="mine" aria-label="Your tickets"></ul>
+      </div>
+
+      <div class="plan">
+        <svg id="seats" viewBox="0 0 700 480" role="img" aria-label="Seating plan"></svg>
+        <div class="under">
+          <p class="left"><b id="left">300</b> seats left</p>
+          <ul class="key"><li class="k-mine">Yours</li><li class="k-held">Paying</li><li class="k-paid">Sold</li><li>Free</li></ul>
+        </div>
+        <div class="rush">
+          <button type="button" id="rush" class="go" disabled>Send 1,000 buyers</button>
+          <p id="rushed" role="status">They all want this show, and there are 300 seats.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="back">
+      <h2>Break it while it sells</h2>
+      <p class="lead">Every order passes through these steps. Switch parts off, send another rush, and watch where orders wait.</p>
+      <ol class="flow">
+        <li><h3>Servers</h3><p>The load balancer picks the least busy one.</p><div id="servers" class="parts"></div></li>
+        <li><h3>Databases</h3><p>Each show lives on one shard.</p><div id="shards" class="parts"></div></li>
+        <li><h3>Queue</h3><p>Orders waiting to be paid.</p><div class="parts"><b id="waiting" class="big">0</b></div></li>
+        <li><h3>Payments</h3><p id="circuit"></p><div class="parts"><button type="button" id="pay" role="switch"></button></div></li>
+      </ol>
+      <div class="two">
+        <div><h3>What happened</h3><ul id="log" class="log" aria-live="polite"></ul></div>
+        <div>
+          <h3>The books</h3>
+          <p>Recounted from the databases after every change.</p>
+          <table id="books"></table>
+        </div>
+      </div>
+    </section>
+
+    <section class="about">
+      <h2>What is real here</h2>
+      <p>This page runs two copies of Postgres in your browser, with the project's own code for taking orders, retrying payments and opening the circuit. The servers, queue and payment provider are simulated around them, and no money moves. Nobody else sees your orders, and reloading starts over.</p>
+      <p>The full version runs three real servers with nginx, Redis, RabbitMQ and replicated Postgres in Docker. In a local load test it answered 1,052,028 requests in about 64 seconds with no failures, and sold 40,000 seats exactly once.</p>
+      <p><a href="https://github.com/Afkayy-arc/ticketrush">Read the code and the load test</a> <a href="https://abdullahbuilds.vercel.app">Built by Muhammad Abdullah</a></p>
+    </section>
+  </main>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
