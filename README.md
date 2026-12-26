@@ -15,7 +15,7 @@ A flash-sale ticket store that stays correct under load. It never sells a seat t
 `web/` runs two copies of Postgres in the browser ([PGlite](https://pglite.dev)) with this repo's own `src/orders.ts`, `src/resilience.ts`, `src/shard.ts` and `db/orders.sql`. The servers, queue and payment provider are simulated around them. Each visitor gets a private copy, so it shows the logic, not the throughput. The numbers below come from the full stack.
 
 ```sh
-cd web && npm ci && npm run dev
+npm ci && cd web && npm ci && npm run dev
 ```
 
 ## Architecture
