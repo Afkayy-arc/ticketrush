@@ -1,0 +1,31 @@
+{
+  "name": "ticketrush",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "typecheck": "tsc",
+    "test": "node --test test/unit.test.ts",
+    "test:e2e": "node --test test/e2e.test.ts",
+    "test:chaos": "node --test test/chaos.test.ts"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1197.0",
+    "@aws-sdk/s3-request-presigner": "^3.1197.0",
+    "@prometheus-io/client": "^0.16.1",
+    "amqplib": "^2.4.5",
+    "fastify": "^5.12.10",
+    "ioredis": "^6.2.0",
+    "pg": "^8.23.1",
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "@types/pg": "^8.23.1",
+    "typescript": "^7.1.2"
+  }
+}

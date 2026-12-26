@@ -1,0 +1,18 @@
+groups:
+  - name: ticketrush
+    rules:
+      - alert: HighErrorRate
+        expr: sum(rate(http_request_duration_seconds_count{status=~"5.."}[1m])) / sum(rate(http_request_duration_seconds_count[1m])) > 0.01
+        for: 1m
+        annotations: { summary: "More than 1% of requests fail" }
+      - alert: PaymentsCircuitOpen
+        expr: max(circuit_state{name="payments"}) == 2
+        for: 30s
+        annotations: { summary: "Payment provider is failing; orders are queueing" }
+      - alert: DeadMessages
+        expr: sum by (queue) (rabbitmq_queue_messages{queue=~".*\\.dead"}) > 0
+        annotations: { summary: "{{ $labels.queue }} needs a human, then scripts/replay-dead.ts" }
+      - alert: PaymentBacklog
+        expr: rabbitmq_queue_messages{queue="orders.pay"} > 1000
+        for: 1m
+        annotations: { summary: "Payments are falling behind; add workers" }

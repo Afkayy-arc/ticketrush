@@ -1,0 +1,22 @@
+name: ci
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: cp .env.example .env
+      - run: docker compose up -d --build --wait --wait-timeout 240 lb worker cdn
+      - run: npm run test:e2e
+      - run: npm run test:chaos
+      - if: failure()
+        run: docker compose logs --tail 100

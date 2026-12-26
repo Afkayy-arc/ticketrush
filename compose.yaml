@@ -1,0 +1,159 @@
+name: ticketrush
+
+x-app: &app
+  build: .
+  image: ticketrush-app
+  init: true
+  restart: unless-stopped
+  environment: &app-env
+    CATALOG_PRIMARY_URL: postgres://postgres:${POSTGRES_PASSWORD}@catalog-primary/catalog
+    CATALOG_REPLICA_URL: postgres://postgres:${POSTGRES_PASSWORD}@catalog-replica/catalog
+    ORDER_SHARD_URLS: postgres://postgres:${POSTGRES_PASSWORD}@orders-0/orders,postgres://postgres:${POSTGRES_PASSWORD}@orders-1/orders
+    REDIS_URL: redis://redis:6379
+    RABBIT_URL: amqp://app:${RABBIT_PASSWORD}@rabbitmq
+    PAYMENTS_URL: http://payments:3000
+    S3_URL: http://storage:8333
+    S3_PUBLIC_URL: http://localhost:8333
+    S3_ACCESS_KEY: app
+    S3_SECRET_KEY: ${S3_SECRET_KEY}
+    CDN_PUBLIC_URL: http://localhost:8089
+    TOKEN_SECRET: ${TOKEN_SECRET}
+    ADMIN_KEY: ${ADMIN_KEY}
+    RATE_READ_PER_SEC: ${RATE_READ_PER_SEC}
+    RATE_READ_BURST: ${RATE_READ_BURST}
+    RATE_BUY_PER_SEC: ${RATE_BUY_PER_SEC}
+    RATE_BUY_BURST: ${RATE_BUY_BURST}
+  depends_on: &app-deps
+    catalog-primary: { condition: service_healthy }
+    catalog-replica: { condition: service_healthy }
+    orders-0: { condition: service_healthy }
+    orders-1: { condition: service_healthy }
+    redis: { condition: service_healthy }
+    rabbitmq: { condition: service_healthy }
+    storage: { condition: service_healthy }
+    payments: { condition: service_healthy }
+
+x-pg: &pg
+  image: postgres:17.6-alpine
+  restart: unless-stopped
+  healthcheck: &pg-health
+    # -h: the init phase only listens on the socket, so this waits for the real server.
+    test: pg_isready -h 127.0.0.1 -U postgres
+    interval: 2s
+    timeout: 3s
+    retries: 30
+
+x-http-health: &http-health
+  test: wget -qO- http://127.0.0.1:3000/healthz
+  interval: 3s
+  timeout: 2s
+  retries: 20
+
+services:
+  lb:
+    image: nginx:1.29-alpine
+    restart: unless-stopped
+    ports: ["127.0.0.1:8088:80"]
+    volumes: ["./infra/lb.conf:/etc/nginx/nginx.conf:ro"]
+    depends_on: { api: { condition: service_healthy } }
+
+  api:
+    <<: *app
+    deploy: { replicas: 3 }
+    healthcheck: *http-health
+
+  worker:
+    <<: *app
+    command: ["node", "src/worker.ts"]
+    deploy: { replicas: 2 }
+    healthcheck: *http-health
+
+  payments:
+    build: .
+    image: ticketrush-app
+    init: true
+    command: ["node", "src/payments-mock.ts"]
+    ports: ["127.0.0.1:8090:3000"]
+    healthcheck:
+      <<: *http-health
+      test: wget -qO- http://127.0.0.1:3000/_stats
+
+  catalog-primary:
+    <<: *pg
+    environment: { POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}", POSTGRES_DB: catalog, REPLICATION_PASSWORD: "${REPLICATION_PASSWORD}" }
+    volumes:
+      - catalog-primary:/var/lib/postgresql/data
+      - ./db/primary-init.sh:/docker-entrypoint-initdb.d/1-replication.sh:ro
+      - ./db/catalog.sql:/docker-entrypoint-initdb.d/2-schema.sql:ro
+
+  catalog-replica:
+    <<: *pg
+    environment: { REPLICATION_PASSWORD: "${REPLICATION_PASSWORD}" }
+    entrypoint: ["sh", "/replica-start.sh"]
+    volumes:
+      - catalog-replica:/var/lib/postgresql/data
+      - ./db/replica-start.sh:/replica-start.sh:ro
+    depends_on: { catalog-primary: { condition: service_healthy } }
+
+  orders-0: &shard
+    <<: *pg
+    environment: { POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}", POSTGRES_DB: orders }
+    volumes:
+      - orders-0:/var/lib/postgresql/data
+      - ./db/orders.sql:/docker-entrypoint-initdb.d/1-schema.sql:ro
+  orders-1:
+    <<: *shard
+    volumes:
+      - orders-1:/var/lib/postgresql/data
+      - ./db/orders.sql:/docker-entrypoint-initdb.d/1-schema.sql:ro
+
+  redis:
+    image: redis:7.4.6-alpine
+    restart: unless-stopped
+    # Everything in here can be rebuilt, so no persistence and evict when full.
+    command: redis-server --save "" --maxmemory 128mb --maxmemory-policy allkeys-lru
+    healthcheck: { test: redis-cli ping, interval: 2s, timeout: 2s, retries: 20 }
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    hostname: rabbitmq
+    restart: unless-stopped
+    environment: { RABBITMQ_DEFAULT_USER: app, RABBITMQ_DEFAULT_PASS: "${RABBIT_PASSWORD}" }
+    ports: ["127.0.0.1:15673:15672"]
+    volumes: ["rabbitmq:/var/lib/rabbitmq"]
+    healthcheck: { test: rabbitmq-diagnostics -q check_port_connectivity, interval: 5s, timeout: 10s, retries: 20 }
+
+  storage:
+    image: chrislusf/seaweedfs:4.59
+    restart: unless-stopped
+    entrypoint: ["sh", "/start.sh"]
+    environment: { S3_SECRET_KEY: "${S3_SECRET_KEY}" }
+    ports: ["127.0.0.1:8333:8333"]
+    volumes: ["storage:/data", "./infra/storage-start.sh:/start.sh:ro"]
+    healthcheck: { test: wget -qO- http://127.0.0.1:8333/healthz, interval: 3s, timeout: 2s, retries: 30 }
+
+  cdn:
+    image: nginx:1.29-alpine
+    restart: unless-stopped
+    ports: ["127.0.0.1:8089:80"]
+    volumes: ["./infra/cdn.conf:/etc/nginx/nginx.conf:ro"]
+    depends_on: { storage: { condition: service_healthy } }
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    ports: ["127.0.0.1:9095:9090"]
+    volumes: ["./infra/prometheus.yml:/etc/prometheus/prometheus.yml:ro", "./infra/alerts.yml:/etc/prometheus/alerts.yml:ro"]
+
+  grafana:
+    image: grafana/grafana:13.4.1
+    ports: ["127.0.0.1:3005:3000"]
+    environment: { GF_AUTH_ANONYMOUS_ENABLED: "true", GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer }
+    volumes: ["./infra/grafana/provisioning:/etc/grafana/provisioning:ro", "./infra/grafana/dashboards:/dashboards:ro"]
+
+  k6:
+    image: grafana/k6:2.4.0
+    profiles: [load]
+    environment: { BASE: "http://lb", ADMIN_KEY: "${ADMIN_KEY}" }
+    volumes: ["./load:/load:ro"]
+
+volumes: { catalog-primary: , catalog-replica: , orders-0: , orders-1: , rabbitmq: , storage: }
